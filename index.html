@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>뉴스 진위판별 게임</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --card-bg: #ffffff;
+            --text-color: #333333;
+            --true-color: #2ecc71;
+            --fake-color: #e74c3c;
+            --neutral-color: #3498db;
+        }
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: var(--text-color);
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 400px;
+            padding: 20px;
+            box-sizing: border-box;
+            text-align: center;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            padding: 20px;
+            margin-bottom: 20px;
+            transition: all 0.3s ease;
+            min-height: 300px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border: 4px solid transparent;
+        }
+
+        .card img {
+            width: 100%;
+            max-height: 200px;
+            object-fit: cover;
+            border-radius: 10px;
+            margin-bottom: 15px;
+        }
+
+        .headline {
+            font-size: 1.2rem;
+            font-weight: bold;
+            line-height: 1.5;
+            word-break: keep-all;
+        }
+
+        .btn-container {
+            display: flex;
+            justify-content: space-around;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            flex: 1;
+            padding: 12px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.1s, opacity 0.2s;
+            color: white;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        #btn-true { background-color: var(--neutral-color); }
+        #btn-fake { background-color: var(--fake-color); }
+
+        .reason-box {
+            background-color: #e8f4fd;
+            border-left: 5px solid var(--neutral-color);
+            padding: 15px;
+            border-radius: 4px;
+            text-align: left;
+            font-size: 0.95rem;
+            line-height: 1.4;
+            display: none;
+            margin-top: 15px;
+            word-break: keep-all;
+        }
+
+        #next-btn {
+            background-color: #333;
+            color: white;
+            display: none;
+            width: 100%;
+        }
+
+        .correct { border-color: var(--true-color) !important; background-color: #e8f8f0; }
+        .wrong { border-color: var(--fake-color) !important; background-color: #fcebe9; }
+
+        #result-container {
+            display: none;
+            background-color: var(--card-bg);
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+
+        .score {
+            font-size: 3rem;
+            font-weight: bold;
+            color: var(--neutral-color);
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="quiz-section">
+            <div class="card" id="news-card">
+                <!-- 이미지와 헤드라인이 동적으로 삽입됩니다 -->
+            </div>
+
+            <div class="btn-container" id="action-buttons">
+                <button id="btn-true" onclick="checkAnswer(false)">진짜</button>
+                <button id="btn-fake" onclick="checkAnswer(true)">가짜</button>
+            </div>
+
+            <button id="next-btn" onclick="nextQuiz()">다음 뉴스 보기</button>
+            <div class="reason-box" id="reason-box"></div>
+        </div>
+
+        <div id="result-container">
+            <h2>게임 종료!</h2>
+            <p>당신의 뉴스 판별 점수는?</p>
+            <div class="score" id="final-score">0 / 3</div>
+            <button onclick="location.reload()" style="background-color:#333;">다시 도전하기</button>
+        </div>
+    </div>
+
+    <script>
+        // 제공된 JSON 데이터를 정제하여 배열로 저장 (문법 오류 수정 적용)
+        const quizData = [
+            { 
+                "headline": "KBO 경기 중 한화 김서현-두산 조인성 맞대결 영상 화제", 
+                "isFake": true, 
+                "reason": "조인성은 2017년 은퇴, 김서현은 2023년 입단으로 두 선수는 함께 뛴 적이 없습니다. 응원 문구도 실제와 다른 어색한 표현입니다.", 
+                "image": "photo_baseball.jpg" 
+            },
+            { 
+                "headline": "요즘 신생아 태어날 때 안울면서 태어나 논란", 
+                "isFake": false, 
+                "reason": "제시된 신생아는 영화 속 신생아로 실제 신생아가 아니기에 논란 거리가 아님.", 
+                "image": "photo_baby.png" 
+            },
+            { 
+                "headline": "김정은 사실은 문재인과 매일 밤마다 연락하며 썸 타는 사이", 
+                "isFake": true, 
+                "reason": "사실이 아닌 허위 정보입니다.", 
+                "image": "photo_president.png" 
+            }
+        ];
+
+        let currentIndex = 0;
+        let score = 0;
+
+        const card = document.getElementById('news-card');
+        const reasonBox = document.getElementById('reason-box');
+        const actionButtons = document.getElementById('action-buttons');
+        const nextBtn = document.getElementById('next-btn');
+
+        function loadQuiz() {
+            if (currentIndex >= quizData.length) {
+                showResult();
+                return;
+            }
+
+            // 상태 초기화
+            card.className = "card";
+            reasonBox.style.display = "none";
+            nextBtn.style.display = "none";
+            actionButtons.style.display = "flex";
+
+            const currentQuiz = quizData[currentIndex];
+            
+            // 카드 콘텐츠 생성
+            let cardContent = "";
+            if (currentQuiz.image) {
+                cardContent += `<img src="${currentQuiz.image}" alt="뉴스 이미지">`;
+            }
+            cardContent += `<div class="headline">${currentQuiz.headline}</div>`;
+            
+            card.innerHTML = cardContent;
+        }
+
+        function checkAnswer(userChoice) {
+            const currentQuiz = quizData[currentIndex];
+            const isCorrect = (userChoice === currentQuiz.isFake);
+
+            if (isCorrect) {
+                score++;
+                card.classList.add('correct');
+            } else {
+                card.classList.add('wrong');
+            }
+
+            // 판별 이유 출력 및 UI 전환
+            reasonBox.innerText = `💡 판별 이유: ${currentQuiz.reason}`;
+            reasonBox.style.display = "block";
+            actionButtons.style.display = "none";
+            nextBtn.style.display = "block";
+        }
+
+        function nextQuiz() {
+            currentIndex++;
+            loadQuiz();
+        }
+
+        function showResult() {
+            document.getElementById('quiz-section').style.display = "none";
+            const resultContainer = document.getElementById('result-container');
+            resultContainer.style.display = "block";
+            document.getElementById('final-score').innerText = `${score} / ${quizData.length}`;
+        }
+
+        // 첫 번째 퀴즈 실행
+        loadQuiz();
+    </script>
+</body>
+</html>
